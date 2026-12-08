@@ -8,6 +8,8 @@ import {
 import {
   baseLibrary,
   CANARY,
+  courseYaml,
+  examYaml,
   helpersWithCanary,
   problemFiles,
   writeLibrary,
@@ -22,7 +24,9 @@ export { CANARY };
 
 /**
  * The shared two-paper library, plus a second problem with helpers and a
- * tutorial in `rectifier-networks`. Every private part carries the canary.
+ * tutorial in `rectifier-networks`, two quiz topics (`nlp`, 8 questions;
+ * `vision`, 3) and one course (`attention`: lecture, exercise, lecture).
+ * Every private part carries the canary; video keys carry VIDEO_KEY_MARKER.
  */
 export function catalogueLibrary(): LibrarySpec {
   const files = baseLibrary();
@@ -45,6 +49,9 @@ paper_refs: [Section 2]
   for (const [path, content] of Object.entries(second)) {
     files[`papers/rectifier-networks/problems/02-clipped/${path}`] = content;
   }
+  files["exams/nlp.yaml"] = examYaml("Natural Language Processing", 8, "nlp");
+  files["exams/vision.yaml"] = examYaml("Vision", 3, "cv");
+  files["courses/attention/course.yaml"] = courseYaml();
   return files;
 }
 

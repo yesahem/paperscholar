@@ -19,6 +19,12 @@ export const DEFAULT_RUNS_PER_DAY = 100;
 export const DEFAULT_RUNS_PER_MINUTE = 10;
 /** Default ceiling on runs per day across the instance: a spending circuit-breaker. */
 export const DEFAULT_GLOBAL_RUNS_PER_DAY = 20_000;
+/** Default quiz attempts per user per UTC day (docs/specs/10-secondary-features.md §1). */
+export const DEFAULT_EXAM_ATTEMPTS_PER_DAY = 20;
+/** Default reviews and bug reports per user per UTC day (docs/specs/10-secondary-features.md §4). */
+export const DEFAULT_FEEDBACK_PER_DAY = 10;
+/** Default cold-mail generations per user per UTC day (docs/specs/10-secondary-features.md §6). */
+export const DEFAULT_COLD_MAILS_PER_DAY = 5;
 /** Default writes per user per minute (docs/specs/11-security-ops.md §3). */
 export const DEFAULT_MUTATIONS_PER_MINUTE = 60;
 /** Shortest accepted RUNNER_TOKEN and INTERNAL_SECRET. */
@@ -86,6 +92,8 @@ const envSchema = z
     RUNS_PER_MINUTE: positiveCount(DEFAULT_RUNS_PER_MINUTE),
     GLOBAL_RUNS_PER_DAY: positiveCount(DEFAULT_GLOBAL_RUNS_PER_DAY),
     MUTATIONS_PER_MINUTE: positiveCount(DEFAULT_MUTATIONS_PER_MINUTE),
+    EXAM_ATTEMPTS_PER_DAY: positiveCount(DEFAULT_EXAM_ATTEMPTS_PER_DAY),
+    FEEDBACK_PER_DAY: positiveCount(DEFAULT_FEEDBACK_PER_DAY),
 
     RUNNER_PROVIDER: z.enum(RUNNER_PROVIDERS).optional(),
     RUNNER_PYTHON: optionalText,
@@ -105,6 +113,11 @@ const envSchema = z
     LLM_DRIVER: z.enum(LLM_DRIVERS).optional(),
     LLM_MODEL: z.string().trim().min(1).default(DEFAULT_LLM_MODEL),
     FEATURE_PIPELINE: envBooleanSchema.default(true),
+    /** FEATURE_COURSES=false hides courses even when course content exists. */
+    FEATURE_COURSES: envBooleanSchema.default(true),
+    /** FEATURE_COLD_MAIL=false switches the cold-mail generator off even with a model. */
+    FEATURE_COLD_MAIL: envBooleanSchema.default(true),
+    COLD_MAILS_PER_DAY: positiveCount(DEFAULT_COLD_MAILS_PER_DAY),
     PIPELINE_MAX_PDF_MB: positiveCount(PIPELINE_DEFAULTS.maxPdfBytes / 1024 / 1024),
     PIPELINE_MAX_PDF_PAGES: positiveCount(PIPELINE_DEFAULTS.maxPdfPages),
     PIPELINE_MIN_STEPS: positiveCount(PIPELINE_DEFAULTS.minSteps),
@@ -502,6 +515,10 @@ export interface LimitsConfig {
   globalRunsPerDay: number;
   /** Writes (POST, PATCH, PUT, DELETE under /v1) per user per minute. */
   mutationsPerMinute: number;
+  /** Quiz attempts started per user per UTC day. */
+  examAttemptsPerDay: number;
+  /** Reviews and bug reports filed per user per UTC day. */
+  feedbackPerDay: number;
 }
 
 export interface AuthConfig {
@@ -548,6 +565,10 @@ export interface AppConfig {
   email: EmailConfig;
   /** The paper pipeline: its model and limits. */
   pipeline: PipelineConfig;
+  /** Courses are offered when this is true and course content exists (docs/specs/13-self-hosting.md §4). */
+  courses: { enabled: boolean };
+  /** The cold-mail generator (docs/specs/10-secondary-features.md §6); needs a model too. */
+  coldMail: { enabled: boolean; perDay: number };
 }
 
 /**
@@ -576,6 +597,8 @@ export function loadConfig(
       runsPerMinute: env.RUNS_PER_MINUTE,
       globalRunsPerDay: env.GLOBAL_RUNS_PER_DAY,
       mutationsPerMinute: env.MUTATIONS_PER_MINUTE,
+      examAttemptsPerDay: env.EXAM_ATTEMPTS_PER_DAY,
+      feedbackPerDay: env.FEEDBACK_PER_DAY,
     },
     runner: runnerConfig(env),
     internalSecret: env.INTERNAL_SECRET ?? null,
@@ -600,6 +623,8 @@ export function loadConfig(
     },
     email: emailConfig(env),
     pipeline: pipelineConfig(env),
+    courses: { enabled: env.FEATURE_COURSES },
+    coldMail: { enabled: env.FEATURE_COLD_MAIL, perDay: env.COLD_MAILS_PER_DAY },
   };
 }
 

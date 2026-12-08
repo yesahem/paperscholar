@@ -2,6 +2,8 @@ import { toStoredProblem } from "./build-documents";
 import type { StoredProblemPrivate, StoredProblemPublic } from "./schemas/stored";
 import type { ContentLibrary, SourcePaper } from "./source/read-library";
 import type { ContentStore } from "./store/content-store";
+import type { CourseSyncReport } from "./store/course-store";
+import type { ExamSyncReport } from "./store/exam-store";
 
 export interface SyncConflict {
   paperId: string;
@@ -16,6 +18,10 @@ export interface SyncReport {
   /** Problems kept as `retired` because their files were removed. */
   retired: { paperId: string; problemIds: string[] }[];
   tracks: "created" | "updated" | "unchanged";
+  /** Quiz topics (docs/specs/10-secondary-features.md §1). */
+  exams: ExamSyncReport;
+  /** Courses (docs/specs/10-secondary-features.md §5), with lectures whose video is missing. */
+  courses: CourseSyncReport;
   dryRun: boolean;
 }
 
@@ -92,6 +98,8 @@ export async function syncLibrary(
     conflicts: [],
     retired: [],
     tracks: "unchanged",
+    exams: { created: [], updated: [], unchanged: [], removed: [] },
+    courses: { created: [], updated: [], unchanged: [], removed: [], missingVideos: [] },
     dryRun,
   };
   const index = await store.getIndex({ fresh: true });
@@ -139,6 +147,8 @@ export async function syncLibrary(
     library.tracksHash,
     { dryRun },
   );
+  report.exams = await store.exams.syncLibrary(library.exams, { dryRun });
+  report.courses = await store.courses.syncLibrary(library.courses, { dryRun });
 
   return report;
 }

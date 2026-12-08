@@ -2,8 +2,12 @@
 
 import type { LeaderboardSort } from "@repo/shared/progress";
 import { sessionQueryKeys, useMe } from "@repo/web-core/queries/session";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { getColdMail, getColdMails, getCvs } from "@/lib/api/cold-mail";
+import { getCourseProgress, getExercise, getNote, getPlayback } from "@/lib/api/courses";
+import { getExamAttempts, getExamTopics } from "@/lib/api/exams";
+import { getMyFeedback, getReviews } from "@/lib/api/feedback";
 import { getLeaderboard, getLeaderboardRank, getProgress } from "@/lib/api/progress";
 import { getPaperTitles, getProfile } from "@/lib/api/users";
 import { solvedKeys } from "@/lib/progress/solved";
@@ -22,6 +26,20 @@ export const queryKeys = {
   profile: (username: string) => ["profile", username] as const,
   following: (username: string) => ["following", username] as const,
   paperTitles: ["paper-titles"] as const,
+  examTopics: ["exams", "topics"] as const,
+  examAttempts: ["exams", "attempts"] as const,
+  reviews: ["feedback", "reviews"] as const,
+  myFeedback: ["feedback", "mine"] as const,
+  courseProgress: (courseId: string) => ["courses", courseId, "progress"] as const,
+  exercise: (courseId: string, itemId: string) =>
+    ["courses", courseId, "exercise", itemId] as const,
+  note: (courseId: string, itemId: string) =>
+    ["courses", courseId, "note", itemId] as const,
+  cvs: ["cv"] as const,
+  coldMails: ["cold-mails"] as const,
+  coldMail: (id: string) => ["cold-mails", id] as const,
+  playback: (courseId: string, itemId: string) =>
+    ["courses", courseId, "playback", itemId] as const,
 };
 
 /** Never retry an answer the API gave on purpose (a 4xx); retry network trouble twice. */
@@ -97,4 +115,124 @@ export function usePaperTitles() {
     () => new Map((query.data?.items ?? []).map((paper) => [paper.id, paper.title])),
     [query.data],
   );
+}
+
+/** Quiz topics (`GET /v1/exams/topics`), public. */
+export function useExamTopics() {
+  return useQuery({
+    queryKey: queryKeys.examTopics,
+    queryFn: ({ signal }) => getExamTopics({ signal }),
+    staleTime: 60_000,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** The signed-in user's quiz attempts, newest first, a page at a time. */
+export function useExamAttempts(enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.examAttempts,
+    queryFn: ({ pageParam, signal }) => getExamAttempts(pageParam, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    enabled,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** Approved reviews, newest first, a page at a time. */
+export function useReviews() {
+  return useInfiniteQuery({
+    queryKey: queryKeys.reviews,
+    queryFn: ({ pageParam, signal }) => getReviews(pageParam, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: 60_000,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** The signed-in user's own reviews and bug reports. */
+export function useMyFeedback(enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.myFeedback,
+    queryFn: ({ pageParam, signal }) => getMyFeedback(pageParam, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    enabled,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** The signed-in user's progress through a course. */
+export function useCourseProgress(courseId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.courseProgress(courseId),
+    queryFn: ({ signal }) => getCourseProgress(courseId, { signal }),
+    enabled,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** An exercise's questions, without answers. */
+export function useExercise(courseId: string, itemId: string) {
+  return useQuery({
+    queryKey: queryKeys.exercise(courseId, itemId),
+    queryFn: ({ signal }) => getExercise(courseId, itemId, { signal }),
+    staleTime: 5 * 60_000,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** The signed-in user's note on one course item. */
+export function useNote(courseId: string, itemId: string) {
+  return useQuery({
+    queryKey: queryKeys.note(courseId, itemId),
+    queryFn: ({ signal }) => getNote(courseId, itemId, { signal }),
+    retry: retryUnlessRefused,
+  });
+}
+
+/**
+ * A lecture's short-lived video URL. Never reused from cache: the player
+ * refetches it before it expires, and `dataUpdatedAt` says when it was issued.
+ */
+export function usePlayback(courseId: string, itemId: string) {
+  return useQuery({
+    queryKey: queryKeys.playback(courseId, itemId),
+    queryFn: ({ signal }) => getPlayback(courseId, itemId, { signal }),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** The signed-in user's CVs. */
+export function useCvs() {
+  return useQuery({
+    queryKey: queryKeys.cvs,
+    queryFn: ({ signal }) => getCvs({ signal }),
+    retry: retryUnlessRefused,
+  });
+}
+
+/** One draft, polled while it is being written. */
+export function useColdMail(id: string, pollMs: number) {
+  return useQuery({
+    queryKey: queryKeys.coldMail(id),
+    queryFn: ({ signal }) => getColdMail(id, { signal }),
+    refetchInterval: (query) => (query.state.data?.status === "pending" ? pollMs : false),
+    retry: retryUnlessRefused,
+  });
+}
+
+/** The signed-in user's drafts, newest first, a page at a time. */
+export function useColdMails() {
+  return useInfiniteQuery({
+    queryKey: queryKeys.coldMails,
+    queryFn: ({ pageParam, signal }) => getColdMails(pageParam, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    retry: retryUnlessRefused,
+  });
 }

@@ -1,10 +1,12 @@
 import { defaultLocalPythonPath, LocalProvider } from "@repo/runner";
 import {
+  examAttemptSchema,
   paperListSchema,
   paperDetailSchema,
   submissionCreatedSchema,
 } from "@repo/shared";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { VIDEO_KEY_MARKER } from "@repo/content/testing";
 import { TestBrowser } from "./auth-client";
 import { CANARY, syncedContent, type SyncedContent } from "./content-fixture";
 import { DATABASE_URL, useTestDatabase } from "./database";
@@ -16,7 +18,15 @@ import { createTestApp } from "./helpers";
  * public endpoints are added to `fixedPaths`; paper and problem paths are
  * discovered from the catalogue so new content is covered automatically.
  */
-const fixedPaths = ["/api/health", "/api/v1/config", "/api/v1/papers", "/api/v1/tracks"];
+const fixedPaths = [
+  "/api/health",
+  "/api/v1/config",
+  "/api/v1/papers",
+  "/api/v1/tracks",
+  "/api/v1/exams/topics",
+  "/api/v1/courses",
+  "/api/v1/courses/attention",
+];
 
 let content: SyncedContent;
 beforeAll(async () => {
@@ -50,9 +60,54 @@ describe("private-content canary", () => {
     for (const path of paths) {
       const res = await app.request(path);
       expect({ path, status: res.status }).toEqual({ path, status: 200 });
-      expect({ path, leaked: (await res.text()).includes(CANARY) }).toEqual({
+      const body = await res.text();
+      expect({
+        path,
+        leaked: body.includes(CANARY) || body.includes(VIDEO_KEY_MARKER),
+      }).toEqual({
         path,
         leaked: false,
+      });
+    }
+  });
+});
+
+describe.skipIf(!DATABASE_URL)("private-content canary in quizzes and courses", () => {
+  const database = useTestDatabase();
+
+  test("answers and explanations appear in no response before an attempt is graded", async () => {
+    const { app } = createTestApp({}, content.reader, { db: database.db });
+    const browser = new TestBrowser(app);
+    const username = `quizcanary${Date.now().toString(36)}`;
+    await browser.signUp({ email: `${username}@example.com`, username });
+
+    const started = await browser.request("/api/v1/exams/attempts", {
+      method: "POST",
+      body: { topics: ["nlp", "vision"], count: 30 },
+    });
+    expect(started.status).toBe(201);
+    const text = await started.text();
+    expect(text.includes(CANARY)).toBe(false);
+    const attempt = examAttemptSchema.parse(JSON.parse(text));
+    expect(text).not.toContain('"answer"');
+    expect(text).not.toContain('"explanation"');
+
+    for (const path of [
+      `/api/v1/exams/attempts/${attempt.id}`,
+      "/api/v1/exams/attempts",
+      "/api/v1/courses/attention/items/check-1/exercise",
+      "/api/v1/courses/attention/progress",
+      "/api/v1/courses/attention/items/why-attention/notes",
+    ]) {
+      const body = await (await browser.request(path)).text();
+      expect({ path, leaked: body.includes(CANARY) }).toEqual({ path, leaked: false });
+      expect({ path, answers: body.includes('"answer"') }).toEqual({
+        path,
+        answers: false,
+      });
+      expect({ path, videoKey: body.includes(VIDEO_KEY_MARKER) }).toEqual({
+        path,
+        videoKey: false,
       });
     }
   });

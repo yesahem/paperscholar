@@ -63,6 +63,8 @@ describe("loadConfig", () => {
         runsPerMinute: 10,
         globalRunsPerDay: 20_000,
         mutationsPerMinute: 60,
+        examAttemptsPerDay: 20,
+        feedbackPerDay: 10,
       },
       runner: { provider: "local", pythonPath: null },
       internalSecret: null,
@@ -83,6 +85,24 @@ describe("loadConfig", () => {
       email: { driver: "log" },
       // No model, no pipeline.
       pipeline: { llm: null, enabled: false, limits: TEST_PIPELINE_LIMITS },
+      courses: { enabled: true },
+      coldMail: { enabled: true, perDay: 5 },
+    });
+  });
+
+  test("cold mail: FEATURE_COLD_MAIL and COLD_MAILS_PER_DAY", () => {
+    expect(
+      loadConfig({ ...valid, FEATURE_COLD_MAIL: "false", COLD_MAILS_PER_DAY: "2" })
+        .coldMail,
+    ).toEqual({ enabled: false, perDay: 2 });
+    expect(problemsFor({ ...valid, COLD_MAILS_PER_DAY: "0" })[0]).toStartWith(
+      "COLD_MAILS_PER_DAY",
+    );
+  });
+
+  test("FEATURE_COURSES=false switches courses off", () => {
+    expect(loadConfig({ ...valid, FEATURE_COURSES: "false" }).courses).toEqual({
+      enabled: false,
     });
   });
 
@@ -353,6 +373,8 @@ describe("runner configuration", () => {
       RUNS_PER_MINUTE: "5",
       GLOBAL_RUNS_PER_DAY: "1000",
       MUTATIONS_PER_MINUTE: "30",
+      EXAM_ATTEMPTS_PER_DAY: "3",
+      FEEDBACK_PER_DAY: "2",
       INTERNAL_SECRET: "i".repeat(32),
     });
     expect(config.limits).toEqual({
@@ -360,7 +382,12 @@ describe("runner configuration", () => {
       runsPerMinute: 5,
       globalRunsPerDay: 1000,
       mutationsPerMinute: 30,
+      examAttemptsPerDay: 3,
+      feedbackPerDay: 2,
     });
+    expect(problemsFor({ ...valid, EXAM_ATTEMPTS_PER_DAY: "0" })[0]).toStartWith(
+      "EXAM_ATTEMPTS_PER_DAY",
+    );
     expect(config.internalSecret).toBe("i".repeat(32));
     expect(problemsFor({ ...valid, INTERNAL_SECRET: "short" })[0]).toStartWith(
       "INTERNAL_SECRET must be at least 32",

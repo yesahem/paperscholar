@@ -7,11 +7,13 @@ import { AccountControls } from "@/components/auth/account-controls";
 import { VerificationBanner } from "@/components/auth/verification-banner";
 import { ThemeToggle } from "@repo/web-core/theme/theme-toggle";
 import { loadWebEnv } from "@/lib/env";
+import { FeatureNavLink } from "./feature-nav-link";
 import { NavLink } from "./nav-link";
 
 const NAVIGATION = [
   { href: "/papers", label: "Papers" },
   { href: "/roadmap", label: "Roadmap" },
+  { href: "/test", label: "Quiz" },
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/about", label: "About" },
 ] as const;
@@ -49,6 +51,12 @@ export function SiteHeader({ className }: { className?: string }) {
                 <NavLink href={item.href}>{item.label}</NavLink>
               </li>
             ))}
+            <FeatureNavLink feature="courses" href="/courses">
+              Courses
+            </FeatureNavLink>
+            <FeatureNavLink feature="coldMail" href="/cold-mail">
+              Cold mail
+            </FeatureNavLink>
           </ul>
         </nav>
         <a

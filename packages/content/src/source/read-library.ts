@@ -5,6 +5,8 @@ import type { z } from "zod";
 import { hashFiles, type HashableFile } from "../hash";
 import { findRawHtml } from "../markdown";
 import {
+  courseFileSchema,
+  examFileSchema,
   paperFileSchema,
   problemFileSchema,
   trackFileSchema,
@@ -12,6 +14,8 @@ import {
   type ProblemFile,
   type TrackFile,
 } from "../schemas/source";
+import type { LibraryCourse } from "../store/course-store";
+import type { LibraryExam } from "../store/exam-store";
 import { ContentValidationError, type ContentIssue } from "./errors";
 
 export interface SourceProblem {
@@ -43,10 +47,18 @@ export interface SourceTrack {
   meta: TrackFile;
 }
 
+/** A quiz topic from `exams/<topic>.yaml`. */
+export type SourceExam = LibraryExam;
+
+/** A course from `courses/<course-id>/course.yaml`. */
+export type SourceCourse = LibraryCourse;
+
 export interface ContentLibrary {
   papers: SourcePaper[];
   tracks: SourceTrack[];
   tracksHash: string;
+  exams: SourceExam[];
+  courses: SourceCourse[];
 }
 
 const PROBLEM_FOLDER = /^(\d{2})-(.+)$/;
@@ -303,6 +315,75 @@ class LibraryReader {
     }
     return { tracks, hash: hashFiles(contents) };
   }
+
+  /** Quiz topics, one YAML file each (docs/specs/10-secondary-features.md §1). */
+  async readExams(): Promise<SourceExam[]> {
+    const directory = join(this.root, "exams");
+    let files: string[] = [];
+    try {
+      files = (await readdir(directory)).filter((name) => !name.startsWith(".")).sort();
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+        throw error;
+    }
+
+    const exams: SourceExam[] = [];
+    for (const file of files) {
+      const path = join(directory, file);
+      if (!file.endsWith(".yaml")) {
+        this.issue(path, "quiz topics are .yaml files");
+        continue;
+      }
+      const id = file.slice(0, -".yaml".length);
+      if (!this.checkSlug(path, id, "topic")) continue;
+      const text = (await this.text(path)) ?? "";
+      const meta = await this.yaml(path, examFileSchema);
+      if (!meta) continue;
+      for (const question of meta.questions) {
+        this.checkMarkdown(path, question.prompt);
+        this.checkMarkdown(path, question.explanation);
+      }
+      exams.push({
+        id,
+        title: meta.title,
+        questions: meta.questions,
+        sourceHash: hashFiles([{ path: file, content: text }]),
+      });
+    }
+    return exams;
+  }
+
+  /** Courses, one folder each with a course.yaml (docs/specs/10-secondary-features.md §5). */
+  async readCourses(): Promise<SourceCourse[]> {
+    const courses: SourceCourse[] = [];
+    for (const id of await listDirectories(join(this.root, "courses"))) {
+      const directory = join(this.root, "courses", id);
+      if (!this.checkSlug(directory, id, "course")) continue;
+      for (const file of await listFiles(directory)) {
+        if (file !== "course.yaml") {
+          this.issue(join(directory, file), "is not a recognised course file");
+        }
+      }
+      const path = join(directory, "course.yaml");
+      const meta = await this.yaml(path, courseFileSchema);
+      if (!meta) continue;
+      for (const item of meta.items) {
+        if (item.type !== "exercise") continue;
+        for (const question of item.questions) {
+          this.checkMarkdown(path, question.prompt);
+          this.checkMarkdown(path, question.explanation);
+        }
+      }
+      courses.push({
+        id,
+        title: meta.title,
+        summary: meta.summary,
+        items: meta.items,
+        sourceHash: hashFiles([{ path: "course.yaml", content: (await this.text(path)) ?? "" }]),
+      });
+    }
+    return courses;
+  }
 }
 
 /**
@@ -327,6 +408,9 @@ export async function readContentLibrary(root: string): Promise<ContentLibrary> 
     new Set(papers.map((paper) => paper.id)),
   );
 
+  const exams = await reader.readExams();
+  const courses = await reader.readCourses();
+
   if (reader.issues.length > 0) throw new ContentValidationError(reader.issues);
-  return { papers, tracks, tracksHash: hash };
+  return { papers, tracks, tracksHash: hash, exams, courses };
 }

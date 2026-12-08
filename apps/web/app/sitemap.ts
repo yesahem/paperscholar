@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import {
+  getCourses,
   getPaper,
   getPapers,
   loadAtBuild,
@@ -9,7 +10,16 @@ import { loadWebEnv } from "@/lib/env";
 
 export const revalidate = 3600;
 
-const STATIC_PATHS = ["/", "/papers", "/roadmap", "/about", "/terms", "/privacy"];
+const STATIC_PATHS = [
+  "/",
+  "/papers",
+  "/roadmap",
+  "/test",
+  "/feedback",
+  "/about",
+  "/terms",
+  "/privacy",
+];
 
 /** Static pages plus every published paper and problem (docs/specs/08-web.md §9). */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -23,6 +33,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return Promise.all(list.map((paper) => getPaper(paper.id)));
   });
   if (papers === UNAVAILABLE_AT_BUILD) return entries;
+
+  // Courses are listed only on an instance that offers them.
+  const courses = await loadAtBuild(getCourses);
+  if (courses !== UNAVAILABLE_AT_BUILD && courses !== null) {
+    entries.push({ url: `${origin}/courses` });
+    for (const course of courses) entries.push({ url: `${origin}/courses/${course.id}` });
+  }
 
   for (const paper of papers) {
     if (!paper) continue;

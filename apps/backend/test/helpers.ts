@@ -4,6 +4,7 @@ import type { SandboxProvider } from "@repo/runner";
 import { FsStorage } from "@repo/storage";
 import { avatarStoreOver, type AvatarStore } from "../src/adapters/avatar-store";
 import type { Pipeline } from "../src/adapters/pipeline";
+import type { LlmClient } from "@repo/pipeline";
 import type { EmailMessage, EmailSender } from "../src/adapters/email/types";
 import { createApp } from "../src/create-app";
 import type { AppConfig } from "../src/env";
@@ -45,6 +46,8 @@ export const testConfig = (overrides: Partial<AppConfig> = {}): AppConfig => ({
     runsPerMinute: 10,
     globalRunsPerDay: 20_000,
     mutationsPerMinute: 60,
+    examAttemptsPerDay: 20,
+    feedbackPerDay: 10,
   },
   runner: { provider: "local", pythonPath: null },
   internalSecret: null,
@@ -60,6 +63,8 @@ export const testConfig = (overrides: Partial<AppConfig> = {}): AppConfig => ({
   },
   email: { driver: "none" },
   pipeline: { llm: null, enabled: false, limits: TEST_PIPELINE_LIMITS },
+  courses: { enabled: true },
+  coldMail: { enabled: true, perDay: 5 },
   ...overrides,
 });
 
@@ -105,6 +110,7 @@ export interface TestAppOptions {
   sandbox?: SandboxProvider;
   avatarStore?: AvatarStore;
   pipeline?: Pipeline | null;
+  llm?: LlmClient | null;
 }
 
 /** Avatars kept in memory, served by the API as with the fs driver. */
@@ -132,6 +138,12 @@ export function memoryAvatarStore(): AvatarStore & { objects: Map<string, Uint8A
         throw new Error("not used");
       },
       async presignPut() {
+        throw new Error("not used");
+      },
+      async presignGet() {
+        throw new Error("not used");
+      },
+      async getRange() {
         throw new Error("not used");
       },
       async put(key, body) {
@@ -171,6 +183,7 @@ export function createTestApp(
     sandbox = unusedSandbox,
     avatarStore = memoryAvatarStore(),
     pipeline = null,
+    llm = null,
   }: Omit<TestAppOptions, "content"> = {},
 ) {
   const logs: CapturedLog[] = [];
@@ -189,6 +202,7 @@ export function createTestApp(
     sandbox,
     avatarStore,
     pipeline,
+    llm,
     runInBackground: (task) => {
       background.push(task);
     },

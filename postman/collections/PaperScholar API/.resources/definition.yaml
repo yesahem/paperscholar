@@ -33,6 +33,42 @@ variables:
   - key: verifiesEmail
     value: ""
     description: Set by "Create a run" from GET /v1/config.
+  - key: topicId
+    value: ""
+    description: Set by "List quiz topics" to the first topic, or blank when there is none.
+  - key: attemptId
+    value: ""
+    description: Set by "Start a quiz"; blank when the instance has no quiz topics.
+  - key: attemptTotal
+    value: ""
+    description: Set by "Start a quiz" to the number of questions served.
+  - key: feedbackId
+    value: ""
+    description: Set by "Report a problem with a step".
+  - key: coursesOn
+    value: ""
+    description: Set by "Are courses on" from GET /v1/config.
+  - key: courseId
+    value: ""
+    description: Set by "List courses" to the first course, or blank when courses are off.
+  - key: lectureId
+    value: ""
+    description: Set by "Course syllabus" to the course's first lecture, if any.
+  - key: exerciseId
+    value: ""
+    description: Set by "Course syllabus" to the course's first exercise, if any.
+  - key: coldMailOn
+    value: ""
+    description: Set by "Is cold mail on" from GET /v1/config.
+  - key: cvId
+    value: ""
+    description: Set by "Upload a CV"; blank when cold mail is off or the email must be confirmed.
+  - key: coldMailId
+    value: ""
+    description: Set by "Request a draft".
+  - key: exerciseLength
+    value: ""
+    description: Set by "Read an exercise" to its number of questions.
 scripts:
   - type: http:afterResponse
     language: text/javascript
